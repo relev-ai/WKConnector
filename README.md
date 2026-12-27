@@ -1,49 +1,65 @@
-# weknowdb-connector
+# wkconnector
 
-`wkconnector` (CLI: `wkconnect`) bridges a remote control plane with a local
-service. It opens an authenticated WebSocket control channel and proxies HTTP
-requests from the remote side to a local target using an httpx client.
+Reverse HTTP connector for [WeKnowDB](https://github.com/relev-ai/weknowdb).
 
-## Features
+Runs on any machine and exposes local HTTP services to a WeKnowDB graph through a single outbound WebSocket connection. No inbound ports required.
 
-- Authenticated WebSocket control channel
-- Asynchronous HTTP proxy built on `httpx`
-- Single-command CLI
-- Multi-stage Docker image published to GitHub Container Registry
+## Quick start
 
-## Installation
+### Docker
+
+```bash
+docker run -d \
+  --name wkconnector \
+  --restart unless-stopped \
+  ghcr.io/relev-ai/wkconnector:latest \
+  --url wss://your-weknowdb.com/connectors/{graph_id}/{connector_id} \
+  --key YOUR_API_KEY \
+  --target http://host.docker.internal:8080
+```
+
+### pip
 
 ```bash
 pip install weknowdb-connector
+wkconnect --url wss://your-weknowdb.com/connectors/GID/CID --key KEY --target http://localhost:8080
 ```
 
-## Usage
+## Configuration
 
-```bash
-wkconnect --url wss://connector.example.com/socket --key "$WKCONNECTOR_KEY" --target http://localhost:8000 --timeout 30
+| Flag | Env | Description |
+|------|-----|-------------|
+| `--url` | `WK_URL` | WeKnowDB connector WebSocket URL |
+| `--key` | `WK_KEY` | Connector API key |
+| `--target` | `WK_TARGET` | Local HTTP service to proxy (default: `http://127.0.0.1:8080`) |
+| `--timeout` | `WK_TIMEOUT` | Request timeout seconds (default: 30) |
+
+## How it works
+
+1. The connector opens an **outbound** WebSocket to WeKnowDB.
+2. When a WeKnowDB node calls `connector://<id>/path`, the request is tunneled through the WebSocket.
+3. The connector forwards it to the local HTTP target and returns the response.
+4. Auto-reconnects with exponential backoff on disconnection.
+
+## Protocol
+
+Messages are JSON over WebSocket:
+
+**Connector -> Server (ready):**
+```json
+{"type": "ready"}
 ```
 
-| Option | Description |
-| --- | --- |
-| `--url` | WebSocket endpoint of the connector service |
-| `--key` | API key used to authenticate the connection |
-| `--target` | Base URL of the local target service (default `http://localhost:8000`) |
-| `--timeout` | Proxied request timeout in seconds (default `30`) |
-
-## Development
-
-```bash
-pip install -e ".[dev]"
-pytest
+**Server -> Connector (request):**
+```json
+{"type": "request", "id": "uuid", "method": "GET", "path": "/api/data", "headers": {}, "body": null}
 ```
 
-## Docker
-
-```bash
-docker build -t ghcr.io/relev-ai/wkconnector:latest .
-docker run --rm ghcr.io/relev-ai/wkconnector:latest --help
+**Connector -> Server (response):**
+```json
+{"type": "response", "id": "uuid", "status": 200, "headers": {}, "body": "..."}
 ```
 
 ## License
 
-MIT (c) Relev AI
+MIT

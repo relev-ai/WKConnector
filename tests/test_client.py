@@ -1,48 +1,52 @@
-'''Unit tests for the connector client.'''
-
-from __future__ import annotations
-
+"""Tests for wkconnector."""
 import json
-
 import pytest
+from unittest.mock import AsyncMock, patch, MagicMock
 
 from wkconnector.client import ConnectorClient
 
 
-def test_init_normalizes_target():
-    client = ConnectorClient(
-        url='wss://example.invalid/socket',
-        key='secret',
-        target='http://localhost:8000/',
-        timeout=10,
+@pytest.fixture
+def client():
+    return ConnectorClient(
+        connector_url="wss://test.example/connectors/g1/c1",
+        api_key="test-key",
+        target_url="http://localhost:9999",
     )
-    assert client.target == 'http://localhost:8000'
-    assert client.timeout == 10
+
+
+def test_init(client):
+    assert client.connector_url == "wss://test.example/connectors/g1/c1"
+    assert client.target_url == "http://localhost:9999"
+    assert client.request_timeout == 30.0
+
+
+def test_strips_trailing_slash():
+    c = ConnectorClient(connector_url="wss://x", api_key="k", target_url="http://localhost:8080/")
+    assert c.target_url == "http://localhost:8080"
 
 
 @pytest.mark.asyncio
-async def test_handle_frame_invalid_json():
-    client = ConnectorClient('wss://x', 'k', 'http://t')
-    result = await client.handle_frame('not-json', http=None)
-    assert result['ok'] is False
-    assert 'invalid json' in result['error']
+async def test_handle_request_success(client):
+    ws = AsyncMock()
+    msg = {"id": "abc12345", "type": "request", "method": "GET", "path": "/health", "headers": {}}
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.headers = {"content-type": "application/json"}
+    mock_resp.text = "ok"
+    with patch.object(client._http, "request", return_value=mock_resp):
+        await client._handle_request(ws, msg)
+        sent = json.loads(ws.send.call_args[0][0])
+        assert sent["status"] == 200
+        assert sent["id"] == "abc12345"
 
 
 @pytest.mark.asyncio
-async def test_handle_frame_proxies_request():
-    class _Resp:
-        status_code = 204
-        headers = {'x-test': '1'}
-        text = ''
-
-    class _Http:
-        async def request(self, method, path, content=None, headers=None):
-            assert method == 'GET'
-            assert path == '/health'
-            return _Resp()
-
-    client = ConnectorClient('wss://x', 'k', 'http://t')
-    frame = json.dumps({'method': 'GET', 'path': '/health'})
-    result = await client.handle_frame(frame, _Http())
-    assert result['ok'] is True
-    assert result['status'] == 204
+async def test_handle_request_error(client):
+    ws = AsyncMock()
+    msg = {"id": "err12345", "type": "request", "method": "GET", "path": "/fail", "headers": {}}
+    with patch.object(client._http, "request", side_effect=ConnectionError("refused")):
+        await client._handle_request(ws, msg)
+        sent = json.loads(ws.send.call_args[0][0])
+        assert sent["status"] == 502
+        assert "Connector error" in sent["body"]
