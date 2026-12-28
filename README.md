@@ -89,9 +89,7 @@ Every flag has an equivalent environment variable. Explicit flags take precedenc
 | `--key` | `WK_KEY` | yes | — | Connector API key from Studio |
 | `--target` | `WK_TARGET` | no | `http://127.0.0.1:8080` | Local HTTP base URL to proxy to |
 | `--timeout` | `WK_TIMEOUT` | no | `30` | Per-request timeout, seconds |
-
-> Environment variables are the documented interface but the CLI does not read them
-> yet — see issue [#2](https://github.com/relev-ai/wkconnector/issues/2).
+| `--insecure` | `WK_INSECURE` | no | off | Skip TLS verification (dev / self-signed only) |
 
 ## Wire protocol
 
