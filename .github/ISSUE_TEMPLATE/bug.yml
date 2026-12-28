@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a reproducible problem with wkconnector
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to fill this out. For security issues,
+        use the process in SECURITY.md instead of opening an issue.
+  - type: input
+    id: version
+    attributes:
+      label: wkconnector version
+      description: Docker image tag, `wkconnect --version`, or git SHA.
+      placeholder: v0.1.0
+    validations: { required: true }
+  - type: input
+    id: python
+    attributes:
+      label: Runtime
+      description: Python version if running via pip, or Docker image digest.
+      placeholder: Python 3.12.7 (or `ghcr.io/relev-ai/wkconnector@sha256:...`)
+    validations: { required: true }
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction command
+      description: Exact `docker run` / `wkconnect` invocation with API key redacted.
+      render: bash
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include logs if you have them.
+    validations: { required: true }
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context
+      description: Anything unusual about your environment.
+    validations: { required: false }

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/relev-ai/wkconnector/security/advisories/new
+    about: Please report vulnerabilities privately, not via a public issue.
+  - name: Question about WeKnowDB
+    url: https://github.com/relev-ai/weknowdb
+    about: wkconnector is the connector client. Questions about the graph server belong in WeKnowDB.
