@@ -88,8 +88,9 @@ Every flag has an equivalent environment variable. Explicit flags take precedenc
 | `--url` | `WK_URL` | yes | — | WeKnowDB connector WebSocket URL (`wss://...`) |
 | `--key` | `WK_KEY` | yes | — | Connector API key from Studio |
 | `--target` | `WK_TARGET` | no | `http://127.0.0.1:8080` | Local HTTP base URL to proxy to |
-| `--timeout` | `WK_TIMEOUT` | no | `30` | Per-request timeout, seconds |
 | `--insecure` | `WK_INSECURE` | no | off | Skip TLS verification (dev / self-signed only) |
+| `--read-only` | `WK_READ_ONLY` | no | off | Only relay GET and HEAD requests |
+| `--verbose` | `-` | no | off | Enable debug logging |
 
 ## Wire protocol
 
