@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="wkconnector" width="720" />
+<img src="docs/assets/banner.svg" alt="WKConnector" width="720" />
 
 [![GitHub release](https://img.shields.io/github/v/release/relev-ai/wkconnector?color=50F9D4&label=release&style=flat-square)](https://github.com/relev-ai/wkconnector/releases)
 [![Test](https://github.com/relev-ai/wkconnector/actions/workflows/test.yml/badge.svg)](https://github.com/relev-ai/wkconnector/actions/workflows/test.yml)
@@ -23,7 +23,7 @@
 
 ## Introduction
 
-WKConnector is an extension of [WeKnowDB](https://relev.ai/weknowdb). It exposes a local HTTP service to a WeKnowDB graph as a connector node. The connector opens a single outbound WebSocket to the WeKnowDB instance, forwards HTTP requests that graph nodes send to `connector://<id>/...` to the local service, and ships the responses back. No inbound ports are opened, so it works behind NAT and restrictive firewalls.
+WKConnector is a self-hosted connector for [WeKnowDB](https://relev.ai/weknowdb). You run it in an environment that already has an HTTP service you want a WeKnowDB graph to reach, and it links the two without exposing a port on your side. WKConnector opens a single outbound WebSocket to WeKnowDB and relays traffic in both directions, so a graph node can call `connector://<id>/...` and reach your service as if it were running beside the graph. Because the connection is opened from your side, nothing listens for inbound traffic and it works behind NAT and restrictive firewalls.
 
 ## Architecture
 
