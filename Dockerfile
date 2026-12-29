@@ -12,4 +12,3 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 USER connector
 
 ENTRYPOINT ["wkconnect"]
-CMD ["--help"]
