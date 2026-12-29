@@ -27,6 +27,8 @@ WKConnector is a self-hosted connector for [WeKnowDB](https://relev.ai/weknowdb)
 
 ## Architecture
 
+WKConnector proxies requests between a WeKnowDB graph and your local service over a single outbound connection.
+
 ```mermaid
 sequenceDiagram
     participant App as Your HTTP service
@@ -43,8 +45,6 @@ sequenceDiagram
     C-->>DB: {type: response, id, status, body}
     DB-->>N: response to node
 ```
-
-WKConnector is a transparent proxy between WeKnowDB and one local HTTP origin. Application headers (authentication, cookies, custom `X-` names) pass through unchanged. Hop-by-hop and forwarding headers (`Connection`, `Transfer-Encoding`, `X-Forwarded-*`, `X-Real-IP`, …) are stripped before forwarding, as in any reverse proxy, so the target sees a clean request. Errors on the connector side are reported to WeKnowDB as a typed envelope (`upstream`, `timeout`, `busy`); an HTTP 4xx or 5xx coming from the target is a normal `response`, not an error.
 
 ## Quick start
 
