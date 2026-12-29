@@ -23,7 +23,7 @@
 
 ## Introduction
 
-WKConnector is an extension of [WeKnowDB](https://relev.ai/weknowdb). It bridges a local HTTP service into a WeKnowDB graph as a connector node, without opening a single inbound port: WKConnector dials out to the WeKnowDB instance over one WebSocket, forwards the HTTP requests the graph sends to `connector://<id>/...` into the local service, and ships the responses back. It works behind NAT and restrictive firewalls.
+WKConnector is an extension of [WeKnowDB](https://relev.ai/weknowdb). It exposes a local HTTP service to a WeKnowDB graph as a connector node. The connector opens a single outbound WebSocket to the WeKnowDB instance, forwards HTTP requests that graph nodes send to `connector://<id>/...` to the local service, and ships the responses back. No inbound ports are opened, so it works behind NAT and restrictive firewalls.
 
 ## Architecture
 
@@ -44,12 +44,12 @@ sequenceDiagram
     DB-->>N: response to node
 ```
 
-WKConnector is a transparent proxy between WeKnowDB and one local HTTP origin. It strips the headers a proxy must not forward — hop-by-hop (`Connection`, `Keep-Alive`, `Transfer-Encoding`, `Upgrade`, `TE`, `Trailer`, …), forwarding and rewrite overrides (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `X-Original-URL`, `X-Rewrite-URL`, `X-HTTP-Method-Override`, …), and the per-request headers it recomputes itself (`Host`, `Content-Length`, `Expect`, `Accept-Encoding`) — and sends `Accept-Encoding: identity` to the target so response bodies can be streamed verbatim. Application headers (authentication, cookies, custom `X-` names, …) pass through unchanged. Local failures are reported to WeKnowDB as a typed error envelope (`upstream`, `timeout`, `busy`, `too_large`, `invalid`); an upstream 4xx or 5xx is a normal `response`, not an error.
+WKConnector is a transparent proxy between WeKnowDB and one local HTTP origin. Application headers (authentication, cookies, custom `X-` names) pass through unchanged. Hop-by-hop and forwarding headers (`Connection`, `Transfer-Encoding`, `X-Forwarded-*`, `X-Real-IP`, …) are stripped before forwarding, as in any reverse proxy, so the target sees a clean request. Errors on the connector side are reported to WeKnowDB as a typed envelope (`upstream`, `timeout`, `busy`); an HTTP 4xx or 5xx coming from the target is a normal `response`, not an error.
 
 ## Quick start
 
-1. In [WeKnowDB Studio](https://relev.ai/weknowdb) (the WeKnowDB UI), open the target graph, go to the **Connectors** panel and register a connector slot for the local service. Studio hands you a connector URL (`wss://<your-tenant>/connectors/<graph-id>/<connector-id>`) and a one-time API key. These two values authenticate WKConnector against the graph; they do not authenticate anything WKConnector sends to your local service.
-2. Run WKConnector against that pair and your local HTTP origin:
+1. In Studio (the WeKnowDB UI), open the target graph, go to the **Connectors** panel and register a connector slot for the local service. Studio hands you a connector URL (`wss://<your-tenant>/connectors/<graph-id>/<connector-id>`) and a one-time API key.
+2. Start WKConnector with those two values plus the URL of your local HTTP service.
 
    **Docker**
 
@@ -71,7 +71,7 @@ WKConnector is a transparent proxy between WeKnowDB and one local HTTP origin. I
 
 ## Configuration
 
-Every flag has an equivalent environment variable. Explicit flags take precedence.
+WKConnector accepts configuration through CLI arguments or environment variables. The following table lists each option, its equivalent environment variable, default value and purpose.
 
 | Flag | Env | Required | Default | Purpose |
 |------|-----|----------|---------|---------|
@@ -84,7 +84,7 @@ Every flag has an equivalent environment variable. Explicit flags take precedenc
 
 ## Development
 
-WKConnector is actively maintained by [RELEVAI SL](https://relev.ai). Contributions are welcome — open an issue for design discussion, then a pull request. For security reports see [`SECURITY.md`](SECURITY.md); this project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
+WKConnector is maintained by [RELEVAI SL](https://relev.ai). Issues and pull requests are welcome. For security reports see [`SECURITY.md`](SECURITY.md). This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ```bash
 git clone https://github.com/relev-ai/wkconnector
