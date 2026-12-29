@@ -1,67 +1,16 @@
-"""Tests for wkconnector."""
-import json
+"""Unit tests for the wkconnector client (protocol v1)."""
 import ssl
 
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
 
-from wkconnector.client import ConnectorClient, _ssl_context
-
-
-@pytest.fixture
-def client():
-    return ConnectorClient(
-        connector_url="wss://test.example/connectors/g1/c1",
-        api_key="test-key",
-        target_url="http://localhost:9999",
-    )
-
-
-def test_init(client):
-    assert client.connector_url == "wss://test.example/connectors/g1/c1"
-    assert client.target_url == "http://localhost:9999"
-    assert client.request_timeout == 30.0
-
-
-def test_strips_trailing_slash():
-    c = ConnectorClient(connector_url="wss://x", api_key="k", target_url="http://localhost:8080/")
-    assert c.target_url == "http://localhost:8080"
-
-
-@pytest.mark.asyncio
-async def test_handle_request_success(client):
-    ws = AsyncMock()
-    msg = {"id": "abc12345", "type": "request", "method": "GET", "path": "/health", "headers": {}}
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.headers = {"content-type": "application/json"}
-    mock_resp.text = "ok"
-    with patch.object(client._http, "request", return_value=mock_resp):
-        await client._handle_request(ws, msg)
-        sent = json.loads(ws.send.call_args[0][0])
-        assert sent["status"] == 200
-        assert sent["id"] == "abc12345"
-
-
-@pytest.mark.asyncio
-async def test_handle_request_error(client):
-    ws = AsyncMock()
-    msg = {"id": "err12345", "type": "request", "method": "GET", "path": "/fail", "headers": {}}
-    with patch.object(client._http, "request", side_effect=ConnectionError("refused")):
-        await client._handle_request(ws, msg)
-        sent = json.loads(ws.send.call_args[0][0])
-        assert sent["status"] == 502
-        assert "Connector error" in sent["body"]
-
-
-def test_insecure_flag_propagates():
-    c = ConnectorClient(
-        connector_url="wss://x",
-        api_key="k",
-        target_url="http://x",
-        insecure=True,
-    )
-    assert c.insecure is True
+from wkconnector.client import (
+    BLOCKED,
+    ConnectorClient,
+    _filtered,
+    _ssl_context,
+    _validate_endpoint,
+    _validate_target,
+)
 
 
 def test_ssl_context_verify_by_default():
@@ -76,3 +25,100 @@ def test_ssl_context_insecure_disables_verification():
     assert isinstance(ctx, ssl.SSLContext)
     assert ctx.verify_mode == ssl.CERT_NONE
     assert ctx.check_hostname is False
+
+
+def test_validate_endpoint_rejects_credentials_and_query():
+    with pytest.raises(ValueError):
+        _validate_endpoint("wss://user:pass@example.com/c")
+    with pytest.raises(ValueError):
+        _validate_endpoint("wss://example.com/c?x=1")
+
+
+def test_validate_endpoint_rejects_nonloopback_ws():
+    with pytest.raises(ValueError):
+        _validate_endpoint("ws://example.com/c")
+
+
+def test_validate_endpoint_accepts_wss_and_loopback_ws():
+    _validate_endpoint("wss://example.com/connectors/a/b")
+    _validate_endpoint("ws://127.0.0.1:9000/c")
+
+
+def test_validate_target_rejects_non_http():
+    with pytest.raises(ValueError):
+        _validate_target("ftp://x/")
+    with pytest.raises(ValueError):
+        _validate_target("http://user:pass@host/")
+
+
+def test_validate_target_accepts_plain_origin():
+    url = _validate_target("http://api:8000")
+    assert url.host == "api"
+    assert url.port == 8000
+
+
+def test_filtered_strips_hop_and_xforwarded():
+    pairs = [
+        ("connection", "keep-alive, x-foo"),
+        ("host", "example.com"),
+        ("x-forwarded-for", "1.2.3.4"),
+        ("accept-encoding", "gzip"),
+        ("x-real-ip", "1.2.3.4"),
+        ("x-custom", "keep"),
+    ]
+    result = _filtered(pairs, BLOCKED)
+    assert result == [("x-custom", "keep")]
+
+
+def test_filtered_preserves_order_and_duplicates():
+    pairs = [("set-cookie", "a=1"), ("set-cookie", "b=2"), ("x-keep", "y")]
+    assert _filtered(pairs, BLOCKED) == pairs
+
+
+def test_client_read_only_flag():
+    c = ConnectorClient(
+        connector_url="wss://example.com/connectors/g/c",
+        api_key="k",
+        target_url="http://api:8000",
+        read_only=True,
+    )
+    assert c.read_only is True
+    assert c.insecure is False
+
+
+@pytest.mark.asyncio
+async def test_forward_rejects_unsafe_paths():
+    c = ConnectorClient(
+        connector_url="wss://example.com/g/c",
+        api_key="k",
+        target_url="http://127.0.0.1:1",
+    )
+    for bad_path in ("//etc/passwd", "/a\\b", "/a#b", "/a\x00b"):
+        result = await c._forward({
+            "id": "a" * 32,
+            "method": "GET",
+            "path": bad_path,
+            "body": "",
+            "headers": [],
+            "timeout": 5,
+        })
+        assert result == {"type": "error", "error": "invalid"}, bad_path
+
+
+@pytest.mark.asyncio
+async def test_forward_read_only_blocks_post():
+    c = ConnectorClient(
+        connector_url="wss://example.com/g/c",
+        api_key="k",
+        target_url="http://127.0.0.1:1",
+        read_only=True,
+    )
+    result = await c._forward({
+        "id": "a" * 32,
+        "method": "POST",
+        "path": "/x",
+        "body": "",
+        "headers": [],
+        "timeout": 5,
+    })
+    assert result == {"type": "error", "error": "invalid"}

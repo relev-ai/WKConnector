@@ -1,6 +1,7 @@
 """CLI entry point."""
 import argparse
 import asyncio
+import logging
 import os
 import sys
 
@@ -33,12 +34,7 @@ def main():
     )
     parser.add_argument(
         "--target",
-        help="Local HTTP target to proxy. Env: WK_TARGET (default: http://127.0.0.1:8080).",
-    )
-    parser.add_argument(
-        "--timeout",
-        type=float,
-        help="Request timeout in seconds. Env: WK_TIMEOUT (default: 30).",
+        help="Local HTTP origin to proxy (e.g. http://127.0.0.1:8080). Env: WK_TARGET.",
     )
     parser.add_argument(
         "--insecure",
@@ -48,27 +44,51 @@ def main():
             "Intended for development with self-signed certificates. Env: WK_INSECURE=1."
         ),
     )
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Only relay GET and HEAD requests. Env: WK_READ_ONLY=1.",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Enable debug logging.",
+    )
 
     args = parser.parse_args()
 
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
+
     url = _env_or(args.url, "WK_URL")
     key = _env_or(args.key, "WK_KEY")
-    target = _env_or(args.target, "WK_TARGET", "http://127.0.0.1:8080")
-    raw_timeout = args.timeout if args.timeout is not None else os.environ.get("WK_TIMEOUT")
-    timeout = float(raw_timeout) if raw_timeout is not None else 30.0
+    target = _env_or(args.target, "WK_TARGET")
     insecure = args.insecure or _truthy(os.environ.get("WK_INSECURE"))
+    read_only = args.read_only or _truthy(os.environ.get("WK_READ_ONLY"))
 
-    missing = [n for n, v in (("--url / WK_URL", url), ("--key / WK_KEY", key)) if not v]
+    missing = []
+    if not url:
+        missing.append("--url / WK_URL")
+    if not key:
+        missing.append("--key / WK_KEY")
+    if not target:
+        missing.append("--target / WK_TARGET")
     if missing:
         parser.error("missing required setting(s): " + ", ".join(missing))
 
-    client = ConnectorClient(
-        connector_url=url,
-        api_key=key,
-        target_url=target,
-        request_timeout=timeout,
-        insecure=insecure,
-    )
+    try:
+        client = ConnectorClient(
+            connector_url=url,
+            api_key=key,
+            target_url=target,
+            insecure=insecure,
+            read_only=read_only,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
     try:
         asyncio.run(client.run())

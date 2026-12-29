@@ -57,7 +57,8 @@ sequenceDiagram
 ```
 
 The connector is a transparent proxy between WeKnowDB and one local target. It strips
-hop-by-hop headers before forwarding and turns any local failure into a `502`.
+hop-by-hop headers before forwarding and reports local failures as an error envelope
+(`upstream`, `timeout`, `busy`, `too_large`, `invalid`).
 
 ## Quick start
 
@@ -87,49 +88,24 @@ Every flag has an equivalent environment variable. Explicit flags take precedenc
 |------|-----|----------|---------|---------|
 | `--url` | `WK_URL` | yes | — | WeKnowDB connector WebSocket URL (`wss://...`) |
 | `--key` | `WK_KEY` | yes | — | Connector API key from Studio |
-| `--target` | `WK_TARGET` | no | `http://127.0.0.1:8080` | Local HTTP base URL to proxy to |
-| `--timeout` | `WK_TIMEOUT` | no | `30` | Per-request timeout, seconds |
+| `--target` | `WK_TARGET` | yes | — | Local HTTP origin to proxy (e.g. `http://127.0.0.1:8080`) |
 | `--insecure` | `WK_INSECURE` | no | off | Skip TLS verification (dev / self-signed only) |
+| `--read-only` | `WK_READ_ONLY` | no | off | Only relay GET and HEAD requests |
+| `--verbose` | `-` | no | off | Enable debug logging |
 
 ## Wire protocol
 
-The connector speaks a small JSON-over-WebSocket protocol, intentionally simple so a
-reimplementation in another language is a weekend project.
+The connector speaks WeKnowDB Reverse HTTP **v1** (`ready.version == 1`). The reference and AsyncAPI live in the WeKnowDB repo (`apps/backend/weknowdb_backend/connectors.py`).
 
-**Connector → Server, on connect**
-
-```json
-{ "type": "ready" }
-```
-
-**Server → Connector**
-
-```json
-{
-  "type": "request",
-  "id": "<uuid>",
-  "method": "POST",
-  "path": "/v1/embeddings",
-  "headers": { "content-type": "application/json" },
-  "body": "{...}"
-}
-```
-
-**Connector → Server**
-
-```json
-{
-  "type": "response",
-  "id": "<uuid>",
-  "status": 200,
-  "headers": { "content-type": "application/json" },
-  "body": "{...}"
-}
-```
-
-The connector strips `host`, `connection`, `transfer-encoding` and `keep-alive` before
-forwarding. If the local call raises, the reply is `502` with the exception text in
-`body`.
+- **Frames**: WebSocket text, one JSON object per message. Bodies are Base64 in both directions.
+- **Handshake**: WeKnowDB opens with `{"type":"ready","version":1,"name":"..."}`. **Do not send a greeting first**; if you send any application-level JSON before `ready` arrives, the server closes with `1007`.
+- **Requests** (server → connector): `{"type":"request","id":...,"method":...,"path":...,"timeout":...,"headers":[[k,v],...],"body":"<base64>"}`. `id` is a 32-hex UUID, echoed back verbatim. `timeout` is seconds, capped at 3600 by the connector.
+- **Responses** (connector → server): `{"type":"response","id":...,"status":200..599,"headers":[[k,v],...],"body":"<base64>"}`. Errors use `{"type":"error","id":...,"error":"upstream"|"timeout"|"too_large"|"invalid"|"busy"}`. Any upstream HTTP status (4xx, 5xx) is a `response`, not an `error`.
+- **Header filtering**: hop-by-hop headers, `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL` and rewrite overrides are stripped in both directions. `Accept-Encoding: identity` is set on outgoing requests; `Content-Encoding` on responses is stripped (and `Content-Length` recomputed) after decoding.
+- **Concurrency**: max 8 in-flight requests per channel; the connector replies `busy` beyond that.
+- **Size limits**: body ≤ 8 MiB raw, JSON message ≤ 12 MiB.
+- **Redirects**: not followed; the local origin is fixed by `--target`.
+- **Reconnect**: exponential backoff 1 → 30 s; stop on WebSocket close `1007` / `1008` or HTTP 4xx at handshake.
 
 ## Development
 
