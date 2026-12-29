@@ -63,7 +63,7 @@ WKConnector is a transparent proxy between WeKnowDB and one local HTTP origin. A
      --target http://host.docker.internal:8080
    ```
 
-   **pip** (from source; package is not on PyPI yet — see [#4](https://github.com/relev-ai/wkconnector/issues/4))
+   **pip** (from source; the package is not on PyPI yet, see [#4](https://github.com/relev-ai/wkconnector/issues/4))
 
    ```bash
    pip install git+https://github.com/relev-ai/wkconnector.git
@@ -98,4 +98,4 @@ docker run --rm wkconnector:dev --help
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE).
