@@ -1,22 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="wkconnector: reverse HTTP connector for WeKnowDB">
   <rect width="1280" height="320" fill="#0D1526"/>
 
-  <!-- W glyph with connector nodes -->
+  <!-- W glyph with connector nodes, centered on the wordmark's optical axis -->
   <g stroke="#3FD9C0" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M 110 154 L 130 214 L 150 174 L 170 214 L 190 154"/>
+    <path d="M 100 124 L 120 196 L 140 150 L 160 196 L 180 124"/>
   </g>
-  <circle cx="110" cy="154" r="14" fill="#0D1526" stroke="#3FD9C0" stroke-width="8"/>
-  <circle cx="190" cy="154" r="14" fill="#0D1526" stroke="#3FD9C0" stroke-width="8"/>
+  <circle cx="100" cy="124" r="14" fill="#0D1526" stroke="#3FD9C0" stroke-width="8"/>
+  <circle cx="180" cy="124" r="14" fill="#0D1526" stroke="#3FD9C0" stroke-width="8"/>
 
-  <!-- Wordmark -->
-  <text x="240" y="184"
+  <!-- Wordmark: one tracked word, the split is color only -->
+  <text x="224" y="184"
         font-family="Inter, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
-        font-size="78" font-weight="600" letter-spacing="-1.8">
-    <tspan fill="#3FD9C0">wk</tspan><tspan dx="4" fill="#F5F7FA">connector</tspan>
-  </text>
+        font-size="78" font-weight="600" letter-spacing="-1.8"><tspan fill="#3FD9C0">wk</tspan><tspan fill="#F5F7FA">connector</tspan></text>
 
   <!-- Tagline -->
-  <text x="240" y="232"
+  <text x="224" y="232"
         font-family="Inter, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
         font-size="22" font-weight="500" fill="#9FB0C3" letter-spacing="3.4">REVERSE HTTP CONNECTOR FOR WEKNOWDB</text>
 </svg>
