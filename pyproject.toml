@@ -1,13 +1,20 @@
 [project]
 name = "weknowdb-connector"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reverse HTTP connector for WeKnowDB"
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "websockets>=15,<17",
     "httpx>=0.28,<1",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
 ]
 
 [project.scripts]

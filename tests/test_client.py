@@ -50,3 +50,26 @@ async def test_handle_request_error(client):
         sent = json.loads(ws.send.call_args[0][0])
         assert sent["status"] == 502
         assert "Connector error" in sent["body"]
+
+
+def test_ssl_context_insecure_skips_verification():
+    import ssl as _ssl
+    from wkconnector.client import _ssl_context
+    ctx = _ssl_context(insecure=True)
+    assert ctx.check_hostname is False
+    assert ctx.verify_mode == _ssl.CERT_NONE
+
+
+def test_ssl_context_default_returns_none():
+    from wkconnector.client import _ssl_context
+    assert _ssl_context(insecure=False) is None
+
+
+def test_insecure_flag_propagates():
+    c = ConnectorClient(
+        connector_url="wss://x",
+        api_key="k",
+        target_url="http://x",
+        insecure=True,
+    )
+    assert c.insecure is True

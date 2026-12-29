@@ -2,7 +2,7 @@
 import asyncio
 import json
 import logging
-import os
+import ssl
 
 import httpx
 import websockets
@@ -10,22 +10,37 @@ import websockets
 logger = logging.getLogger("wkconnector")
 
 
-def _env_or(flag_val, env_name, default=None):
-    """Prefer explicit flag, then env var, then default."""
-    if flag_val is not None and flag_val != "":
-        return flag_val
-    return os.environ.get(env_name, default)
+def _ssl_context(insecure: bool):
+    """Return an SSLContext that skips verification (insecure=True) or None (verify)."""
+    if not insecure:
+        return None
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
 
 
 class ConnectorClient:
     """Maintains a WebSocket connection to WeKnowDB and forwards HTTP requests locally."""
 
-    def __init__(self, connector_url: str, api_key: str, target_url: str, request_timeout: float = 30.0):
+    def __init__(
+        self,
+        connector_url: str,
+        api_key: str,
+        target_url: str,
+        request_timeout: float = 30.0,
+        insecure: bool = False,
+    ):
         self.connector_url = connector_url
         self.api_key = api_key
         self.target_url = target_url.rstrip("/")
         self.request_timeout = request_timeout
-        self._http = httpx.AsyncClient(timeout=request_timeout, follow_redirects=True)
+        self.insecure = insecure
+        self._http = httpx.AsyncClient(
+            timeout=request_timeout,
+            follow_redirects=True,
+            verify=not insecure,
+        )
 
     async def run(self):
         """Connect and loop with exponential backoff reconnect."""
@@ -43,7 +58,11 @@ class ConnectorClient:
         logger.info("Connecting to %s...", self.connector_url)
         headers = {"Authorization": f"Bearer {self.api_key}"}
 
-        async with websockets.connect(self.connector_url, additional_headers=headers) as ws:
+        async with websockets.connect(
+            self.connector_url,
+            additional_headers=headers,
+            ssl=_ssl_context(self.insecure),
+        ) as ws:
             logger.info("Connected. Waiting for requests.")
             await ws.send(json.dumps({"type": "ready"}))
 
