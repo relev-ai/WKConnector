@@ -10,13 +10,18 @@ import websockets
 logger = logging.getLogger("wkconnector")
 
 
-def _ssl_context(insecure: bool):
-    """Return an SSLContext that skips verification (insecure=True) or None (verify)."""
-    if not insecure:
-        return None
+def _ssl_context(insecure: bool) -> ssl.SSLContext:
+    """Return an SSLContext for wss:// connections.
+
+    Default behaviour verifies certificates. When ``insecure`` is truthy, the
+    context disables hostname check and certificate verification. Never returns
+    ``None``; for ``ws://`` (plaintext) URLs the caller must omit the ``ssl``
+    argument entirely.
+    """
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    if insecure:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     return ctx
 
 
@@ -58,11 +63,15 @@ class ConnectorClient:
         logger.info("Connecting to %s...", self.connector_url)
         headers = {"Authorization": f"Bearer {self.api_key}"}
 
-        async with websockets.connect(
-            self.connector_url,
-            additional_headers=headers,
-            ssl=_ssl_context(self.insecure),
-        ) as ws:
+        is_wss = self.connector_url.startswith("wss://")
+        ssl_ctx = _ssl_context(self.insecure) if is_wss else None
+        connect_kwargs = {
+            "additional_headers": headers,
+        }
+        if ssl_ctx is not None:
+            connect_kwargs["ssl"] = ssl_ctx
+
+        async with websockets.connect(self.connector_url, **connect_kwargs) as ws:
             logger.info("Connected. Waiting for requests.")
             await ws.send(json.dumps({"type": "ready"}))
 

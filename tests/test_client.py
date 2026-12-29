@@ -1,9 +1,11 @@
 """Tests for wkconnector."""
 import json
+import ssl
+
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 
-from wkconnector.client import ConnectorClient
+from wkconnector.client import ConnectorClient, _ssl_context
 
 
 @pytest.fixture
@@ -52,19 +54,6 @@ async def test_handle_request_error(client):
         assert "Connector error" in sent["body"]
 
 
-def test_ssl_context_insecure_skips_verification():
-    import ssl as _ssl
-    from wkconnector.client import _ssl_context
-    ctx = _ssl_context(insecure=True)
-    assert ctx.check_hostname is False
-    assert ctx.verify_mode == _ssl.CERT_NONE
-
-
-def test_ssl_context_default_returns_none():
-    from wkconnector.client import _ssl_context
-    assert _ssl_context(insecure=False) is None
-
-
 def test_insecure_flag_propagates():
     c = ConnectorClient(
         connector_url="wss://x",
@@ -73,3 +62,17 @@ def test_insecure_flag_propagates():
         insecure=True,
     )
     assert c.insecure is True
+
+
+def test_ssl_context_verify_by_default():
+    ctx = _ssl_context(insecure=False)
+    assert isinstance(ctx, ssl.SSLContext)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname is True
+
+
+def test_ssl_context_insecure_disables_verification():
+    ctx = _ssl_context(insecure=True)
+    assert isinstance(ctx, ssl.SSLContext)
+    assert ctx.verify_mode == ssl.CERT_NONE
+    assert ctx.check_hostname is False
