@@ -105,11 +105,11 @@ async def _receive_upload(ws, rid: str, inbox, file) -> int:
 
 
 async def _serve_one(ws, target, insecure, read_only, req, inbox):
-    rid = req["id"]
+    rid = req.get("id", "?")
+    method = str(req.get("method", "?")).upper()
+    path = str(req.get("path", "?"))
     reason = None
     try:
-        method = req["method"].upper()
-        path = req["path"]
         validate_request(method, path, read_only)
 
         headers = filtered(req.get("headers", []), BLOCKED)
@@ -160,11 +160,22 @@ async def _serve_one(ws, target, insecure, read_only, req, inbox):
                     return
     except asyncio.CancelledError:
         raise
-    except (TimeoutError, httpx.TimeoutException):
+    except (TimeoutError, httpx.TimeoutException) as exc:
+        logger.warning(
+            "v2 %s %s (id=%s) timed out: %s", method, path, rid, exc or "deadline exceeded"
+        )
         reason = "timeout"
-    except (httpx.HTTPError, OSError):
+    except (httpx.HTTPError, OSError) as exc:
+        logger.warning(
+            "v2 %s %s (id=%s) upstream failed: %s: %s",
+            method, path, rid, type(exc).__name__, exc,
+        )
         reason = "upstream"
-    except (TypeError, KeyError, ValueError, AttributeError, httpx.InvalidURL):
+    except (TypeError, KeyError, ValueError, AttributeError, httpx.InvalidURL) as exc:
+        logger.warning(
+            "v2 %s %s (id=%s) rejected: %s: %s",
+            method, path, rid, type(exc).__name__, exc,
+        )
         reason = "invalid"
     except ConnectionClosed:
         return
