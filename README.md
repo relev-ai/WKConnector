@@ -95,17 +95,18 @@ Every flag has an equivalent environment variable. Explicit flags take precedenc
 
 ## Wire protocol
 
-The connector speaks WeKnowDB Reverse HTTP **v1** (`ready.version == 1`). The reference and AsyncAPI live in the WeKnowDB repo (`apps/backend/weknowdb_backend/connectors.py`).
+The connector speaks WeKnowDB Reverse HTTP v1 and v2. The handshake offers the `wkconnector.v2` WebSocket subprotocol: if the server accepts it the chunked dispatcher runs, otherwise the connector falls back to v1 with no operator action. The reference and AsyncAPI live in the WeKnowDB repo (`apps/backend/weknowdb_backend/connectors.py`).
 
-- **Frames**: WebSocket text, one JSON object per message. Bodies are Base64 in both directions.
-- **Handshake**: WeKnowDB opens with `{"type":"ready","version":1,"name":"..."}`. **Do not send a greeting first**; if you send any application-level JSON before `ready` arrives, the server closes with `1007`.
-- **Requests** (server → connector): `{"type":"request","id":...,"method":...,"path":...,"timeout":...,"headers":[[k,v],...],"body":"<base64>"}`. `id` is a 32-hex UUID, echoed back verbatim. `timeout` is seconds, capped at 3600 by the connector.
-- **Responses** (connector → server): `{"type":"response","id":...,"status":200..599,"headers":[[k,v],...],"body":"<base64>"}`. Errors use `{"type":"error","id":...,"error":"upstream"|"timeout"|"too_large"|"invalid"|"busy"}`. Any upstream HTTP status (4xx, 5xx) is a `response`, not an `error`.
-- **Header filtering**: hop-by-hop headers, `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL` and rewrite overrides are stripped in both directions. `Accept-Encoding: identity` is set on outgoing requests; `Content-Encoding` on responses is stripped (and `Content-Length` recomputed) after decoding.
-- **Concurrency**: max 8 in-flight requests per channel; the connector replies `busy` beyond that.
-- **Size limits**: body ≤ 8 MiB raw, JSON message ≤ 12 MiB.
+- **Handshake**: WeKnowDB opens with `{"type":"ready","version":N,"name":"..."}`, N being the negotiated version. **Do not send a greeting first**; application-level JSON before `ready` closes the connection with `1007`.
+- **Requests** (server to connector): `{"type":"request","id":...,"method":...,"path":...,"timeout":...,"headers":[[k,v],...],"body":"<base64>"}`. `id` is a 32-hex string, echoed back verbatim; `timeout` is seconds, capped at 3600.
+- **Responses** (connector to server): `{"type":"response","id":...,"status":200..599,"headers":[[k,v],...],"body":"<base64>"}`. Local failures use `{"type":"error","id":...,"error":"upstream"|"timeout"|"too_large"|"invalid"|"busy"}`; an upstream 4xx or 5xx is a `response`, not an `error`.
+- **v1** carries the whole body, Base64, in that single message: 8 MiB per body, 12 MiB per message, `too_large` beyond either.
+- **v2** splits bodies into blocks of at most 256 KiB (pre-Base64), each acknowledged by sequence number in both directions: `request_ack`/`response_ack` against `request_chunk`+`request_end` and `response_chunk`+`response_end`. Out-of-sequence blocks are an `invalid` error. Messages stay under 512 KiB (the transport frame limit remains 12 MiB) and there is no cumulative body cap.
+- **Cancellation** (v2): `{"type":"cancel","id":...}` stops that transfer and drops its later frames; other requests keep running.
+- **Concurrency**: 8 in-flight requests per channel, `busy` beyond that, both versions.
+- **Headers**: hop-by-hop, `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL` and rewrite overrides are stripped both ways; `Accept-Encoding: identity` is sent and response bodies are decoded (`Content-Encoding` dropped, `Content-Length` recomputed).
 - **Redirects**: not followed; the local origin is fixed by `--target`.
-- **Reconnect**: exponential backoff 1 → 30 s; stop on WebSocket close `1007` / `1008` or HTTP 4xx at handshake.
+- **Reconnect**: exponential backoff 1 to 30 s; stop on close `1007` / `1008` or HTTP 4xx at handshake.
 
 ## Development
 
@@ -114,7 +115,7 @@ git clone https://github.com/relev-ai/wkconnector
 cd wkconnector
 python -m venv .venv && source .venv/bin/activate
 pip install -e .
-pip install pytest pytest-asyncio
+pip install -e '.[dev]'
 python -m pytest tests/ -v
 ```
 
