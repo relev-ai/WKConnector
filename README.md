@@ -23,7 +23,7 @@
 
 ## Introduction
 
-WKConnector is a self-hosted connector for [WeKnowDB](https://relev.ai/weknowdb). You run it in an environment that already has an HTTP service you want a WeKnowDB graph to reach, and it links the two without exposing a port on your side. WKConnector opens a single outbound WebSocket to WeKnowDB and relays traffic in both directions, so a graph node can call `connector://<id>/...` and reach your service as if it were running beside the graph. Because the connection is opened from your side, nothing listens for inbound traffic and it works behind NAT and restrictive firewalls.
+WKConnector is a self-hosted connector for [WeKnowDB](https://relev.ai/weknowdb). It runs as a sidecar to a local HTTP service you want to expose to a WeKnowDB graph. It connects to the corresponding WeKnowDB connector endpoint and forwards requests from graph nodes to your HTTP service, which lets you expose the service to the graph without configuring a single port.
 
 ## Architecture
 
