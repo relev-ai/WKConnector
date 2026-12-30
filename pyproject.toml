@@ -1,6 +1,6 @@
 [project]
 name = "weknowdb-connector"
-version = "0.4.0"
+version = "0.4.1"
 description = "Reverse HTTP connector for WeKnowDB"
 readme = "README.md"
 license = "Apache-2.0"

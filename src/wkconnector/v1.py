@@ -51,14 +51,27 @@ async def serve(ws, target, insecure: bool, read_only: bool) -> None:
 
 
 async def _respond(ws, target, insecure, read_only, request):
-    rid = request["id"]
+    rid = request.get("id", "?")
+    method = str(request.get("method", "?")).upper()
+    path = str(request.get("path", "?"))
     try:
         result = await _forward(target, insecure, read_only, request)
-    except (TimeoutError, httpx.TimeoutException):
+    except (TimeoutError, httpx.TimeoutException) as exc:
+        logger.warning(
+            "v1 %s %s (id=%s) timed out: %s", method, path, rid, exc or "deadline exceeded"
+        )
         result = {"type": "error", "error": "timeout"}
-    except (httpx.HTTPError, OSError):
+    except (httpx.HTTPError, OSError) as exc:
+        logger.warning(
+            "v1 %s %s (id=%s) upstream failed: %s: %s",
+            method, path, rid, type(exc).__name__, exc,
+        )
         result = {"type": "error", "error": "upstream"}
-    except (KeyError, ValueError, TypeError, AttributeError, httpx.InvalidURL):
+    except (KeyError, ValueError, TypeError, AttributeError, httpx.InvalidURL) as exc:
+        logger.warning(
+            "v1 %s %s (id=%s) rejected: %s: %s",
+            method, path, rid, type(exc).__name__, exc,
+        )
         result = {"type": "error", "error": "invalid"}
     payload = json.dumps({"id": rid, **result})
     if len(payload) > MAX_MESSAGE_V1:

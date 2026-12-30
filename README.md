@@ -1,10 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.png" alt="wkconnector" width="720" />
-
-**Reverse HTTP connector for WeKnowDB.**
-
-Expose a local HTTP service to a WeKnowDB graph over a single outbound WebSocket.
+<img src="docs/assets/banner.svg" alt="WKConnector" width="720" />
 
 [![GitHub release](https://img.shields.io/github/v/release/relev-ai/wkconnector?color=50F9D4&label=release&style=flat-square)](https://github.com/relev-ai/wkconnector/releases)
 [![Test](https://github.com/relev-ai/wkconnector/actions/workflows/test.yml/badge.svg)](https://github.com/relev-ai/wkconnector/actions/workflows/test.yml)
@@ -18,26 +14,20 @@ Expose a local HTTP service to a WeKnowDB graph over a single outbound WebSocket
 
 ## Table of contents
 
-- [What it does](#what-it-does)
+- [Introduction](#introduction)
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
-- [Wire protocol](#wire-protocol)
 - [Development](#development)
-- [Contributing](#contributing)
 - [License](#license)
 
-## What it does
+## Introduction
 
-`wkconnector` runs next to any HTTP-speaking service you want to expose to a WeKnowDB
-graph. It opens an outbound WebSocket to your WeKnowDB instance, forwards HTTP requests
-that a graph node sends to `connector://<id>/...`, and returns the response. Because the
-connection is outbound, it works behind NAT and restrictive firewalls without an
-inbound port.
-
-Register a connector in Studio (**Connectors** panel) to obtain the URL and API key.
+WKConnector is a self-hosted connector for [WeKnowDB](https://relev.ai/weknowdb). It runs as a sidecar to a local HTTP service you want to expose to a WeKnowDB graph. It connects to the corresponding WeKnowDB connector endpoint and forwards requests from graph nodes to your HTTP service, which lets you expose the service to the graph without configuring a single port.
 
 ## Architecture
+
+WKConnector proxies requests between a WeKnowDB graph and your local service over a single outbound connection.
 
 ```mermaid
 sequenceDiagram
@@ -56,82 +46,56 @@ sequenceDiagram
     DB-->>N: response to node
 ```
 
-The connector is a transparent proxy between WeKnowDB and one local target. It strips
-hop-by-hop headers before forwarding and reports local failures as an error envelope
-(`upstream`, `timeout`, `busy`, `too_large`, `invalid`).
-
 ## Quick start
 
-**Docker**
+1. In Studio (the WeKnowDB UI), open the target graph, go to the **Connectors** panel and register a connector slot for the local service. Studio hands you a connector URL (`wss://<your-tenant>/connectors/<graph-id>/<connector-id>`) and a one-time API key.
+2. Start WKConnector with those two values plus the URL of your local HTTP service.
 
-```bash
-docker run -d \
-  --name wkconnector \
-  --restart unless-stopped \
-  ghcr.io/relev-ai/wkconnector:latest \
-  --url wss://your-weknowdb.com/connectors/<graph_id>/<connector_id> \
-  --key YOUR_CONNECTOR_API_KEY \
-  --target http://host.docker.internal:8080
-```
+   **Docker**
 
-**pip** (from source; package is not on PyPI yet — see [#4](https://github.com/relev-ai/wkconnector/issues/4))
+   ```bash
+   docker run -d \
+     --name wkconnector \
+     --restart unless-stopped \
+     ghcr.io/relev-ai/wkconnector:latest \
+     --url wss://your-weknowdb.com/connectors/<graph_id>/<connector_id> \
+     --key YOUR_CONNECTOR_API_KEY \
+     --target http://host.docker.internal:8080
+   ```
 
-```bash
-pip install git+https://github.com/relev-ai/wkconnector.git
-```
+   **pip** (from source; the package is not on PyPI yet, see [#4](https://github.com/relev-ai/wkconnector/issues/4))
+
+   ```bash
+   pip install git+https://github.com/relev-ai/wkconnector.git
+   ```
 
 ## Configuration
 
-Every flag has an equivalent environment variable. Explicit flags take precedence.
+WKConnector accepts configuration through CLI arguments or environment variables. The following table lists each option, its equivalent environment variable, default value and purpose.
 
 | Flag | Env | Required | Default | Purpose |
 |------|-----|----------|---------|---------|
-| `--url` | `WK_URL` | yes | — | WeKnowDB connector WebSocket URL (`wss://...`) |
+| `--url` | `WK_URL` | yes | — | WeKnowDB connector WebSocket URL (`wss://…`) |
 | `--key` | `WK_KEY` | yes | — | Connector API key from Studio |
 | `--target` | `WK_TARGET` | yes | — | Local HTTP origin to proxy (e.g. `http://127.0.0.1:8080`) |
 | `--insecure` | `WK_INSECURE` | no | off | Skip TLS verification (dev / self-signed only) |
 | `--read-only` | `WK_READ_ONLY` | no | off | Only relay GET and HEAD requests |
 | `--verbose` | `-` | no | off | Enable debug logging |
 
-## Wire protocol
-
-The connector speaks WeKnowDB Reverse HTTP v1 and v2. The handshake offers the `wkconnector.v2` WebSocket subprotocol: if the server accepts it the chunked dispatcher runs, otherwise the connector falls back to v1 with no operator action. The reference and AsyncAPI live in the WeKnowDB repo (`apps/backend/weknowdb_backend/connectors.py`).
-
-- **Handshake**: WeKnowDB opens with `{"type":"ready","version":N,"name":"..."}`, N being the negotiated version. **Do not send a greeting first**; application-level JSON before `ready` closes the connection with `1007`.
-- **Requests** (server to connector): `{"type":"request","id":...,"method":...,"path":...,"timeout":...,"headers":[[k,v],...],"body":"<base64>"}`. `id` is a 32-hex string, echoed back verbatim; `timeout` is seconds, capped at 3600.
-- **Responses** (connector to server): `{"type":"response","id":...,"status":200..599,"headers":[[k,v],...],"body":"<base64>"}`. Local failures use `{"type":"error","id":...,"error":"upstream"|"timeout"|"too_large"|"invalid"|"busy"}`; an upstream 4xx or 5xx is a `response`, not an `error`.
-- **v1** carries the whole body, Base64, in that single message: 8 MiB per body, 12 MiB per message, `too_large` beyond either.
-- **v2** splits bodies into blocks of at most 256 KiB (pre-Base64), each acknowledged by sequence number in both directions: `request_ack`/`response_ack` against `request_chunk`+`request_end` and `response_chunk`+`response_end`. Out-of-sequence blocks are an `invalid` error. Messages stay under 512 KiB (the transport frame limit remains 12 MiB) and there is no cumulative body cap.
-- **Cancellation** (v2): `{"type":"cancel","id":...}` stops that transfer and drops its later frames; other requests keep running.
-- **Concurrency**: 8 in-flight requests per channel, `busy` beyond that, both versions.
-- **Headers**: hop-by-hop, `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL` and rewrite overrides are stripped both ways; `Accept-Encoding: identity` is sent and response bodies are decoded (`Content-Encoding` dropped, `Content-Length` recomputed).
-- **Redirects**: not followed; the local origin is fixed by `--target`.
-- **Reconnect**: exponential backoff 1 to 30 s; stop on close `1007` / `1008` or HTTP 4xx at handshake.
-
 ## Development
+
+WKConnector is maintained by [RELEVAI SL](https://relev.ai). Issues and pull requests are welcome. For security reports see [`SECURITY.md`](SECURITY.md). This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ```bash
 git clone https://github.com/relev-ai/wkconnector
 cd wkconnector
 python -m venv .venv && source .venv/bin/activate
-pip install -e .
 pip install -e '.[dev]'
-python -m pytest tests/ -v
-```
-
-Build the image locally:
-
-```bash
+pytest tests/ -v
 docker build -t wkconnector:dev .
 docker run --rm wkconnector:dev --help
 ```
 
-## Contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). For security reports,
-[`SECURITY.md`](SECURITY.md). This project follows the [Contributor
-Covenant](CODE_OF_CONDUCT.md).
-
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE).
