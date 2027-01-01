@@ -45,6 +45,7 @@ class ConnectorClient:
         target_url: str,
         insecure: bool = False,
         read_only: bool = False,
+        ca_bundle: str | None = None,
     ):
         validate_endpoint(connector_url)
         self.connector_url = connector_url
@@ -52,6 +53,9 @@ class ConnectorClient:
         self.target = validate_target(target_url)
         self.insecure = insecure
         self.read_only = read_only
+        # Validate once, before entering the reconnect loop. Reuse the same
+        # verified context for the WebSocket and HTTPS forwarding.
+        self.tls_context = ssl_context(insecure, ca_bundle) if ca_bundle is not None else None
 
     async def _forward(self, *args, **kwargs):
         """Backwards-compat shim: pre-split tests call this as an instance
@@ -59,7 +63,10 @@ class ConnectorClient:
         function. Bridge both call shapes here."""
         try:
             if len(args) == 1 and not kwargs:
-                return await v1._forward(self.target, self.insecure, self.read_only, args[0])
+                return await v1._forward(
+                    self.target, self.insecure, self.read_only, args[0],
+                    tls_context=self.tls_context,
+                )
             return await v1._forward(*args, **kwargs)
         except ValueError:
             return {"type": "error", "error": "invalid"}
@@ -127,7 +134,7 @@ class ConnectorClient:
             "close_timeout": 2,
         }
         if self.connector_url.startswith("wss://"):
-            kwargs["ssl"] = ssl_context(self.insecure)
+            kwargs["ssl"] = self.tls_context or ssl_context(self.insecure)
         async with DirectConnect(self.connector_url, **kwargs) as ws:
             stopper = asyncio.create_task(self._close_on_stop(ws, stop))
             try:
@@ -136,10 +143,12 @@ class ConnectorClient:
                 name = hello.get("name")
                 if negotiated == SUBPROTOCOL_V2:
                     logger.info("Connected to %r using %s (chunked).", name, SUBPROTOCOL_V2)
-                    await v2.serve(ws, self.target, self.insecure, self.read_only)
+                    await v2.serve(ws, self.target, self.insecure, self.read_only,
+                                   tls_context=self.tls_context)
                 else:
                     logger.info("Connected to %r using Reverse HTTP v1.", name)
-                    await v1.serve(ws, self.target, self.insecure, self.read_only)
+                    await v1.serve(ws, self.target, self.insecure, self.read_only,
+                                   tls_context=self.tls_context)
             finally:
                 stopper.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
