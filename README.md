@@ -79,8 +79,16 @@ WKConnector accepts configuration through CLI arguments or environment variables
 | `--key` | `WK_KEY` | yes | — | Connector API key from Studio |
 | `--target` | `WK_TARGET` | yes | — | Local HTTP origin to proxy (e.g. `http://127.0.0.1:8080`) |
 | `--insecure` | `WK_INSECURE` | no | off | Skip TLS verification (dev / self-signed only) |
+| `--ca-bundle` | `WK_CA_BUNDLE` | no | system defaults | PEM CA bundle for verified WebSocket and HTTPS target connections |
 | `--read-only` | `WK_READ_ONLY` | no | off | Only relay GET and HEAD requests |
 | `--verbose` | `-` | no | off | Enable debug logging |
+
+When using a private certificate authority, set `--ca-bundle /path/to/ca.pem`
+(or `WK_CA_BUNDLE`) to trust the roots in that file on both TLS connections.
+Include all roots needed by both endpoints. Certificate and hostname verification
+remain enabled; the option is mutually exclusive with `--insecure`, including
+when the settings are supplied through environment variables. If using Docker,
+mount the PEM bundle read-only and use its path inside the container.
 
 ## Development
 
