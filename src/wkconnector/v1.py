@@ -21,7 +21,7 @@ from wkconnector.common import (
 logger = logging.getLogger("wkconnector")
 
 
-async def serve(ws, target, insecure: bool, read_only: bool) -> None:
+async def serve(ws, target, insecure: bool, read_only: bool, *, tls_context=None) -> None:
     """Consume messages until close. Each request runs in its own task."""
     tasks: set = set()
     try:
@@ -41,7 +41,7 @@ async def serve(ws, target, insecure: bool, read_only: bool) -> None:
             if len(tasks) >= MAX_CONCURRENT:
                 await ws.send(json.dumps({"id": request["id"], "type": "error", "error": "busy"}))
                 continue
-            task = asyncio.create_task(_respond(ws, target, insecure, read_only, request))
+            task = asyncio.create_task(_respond(ws, target, insecure, read_only, request, tls_context=tls_context))
             tasks.add(task)
             task.add_done_callback(tasks.discard)
     finally:
@@ -50,12 +50,12 @@ async def serve(ws, target, insecure: bool, read_only: bool) -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def _respond(ws, target, insecure, read_only, request):
+async def _respond(ws, target, insecure, read_only, request, *, tls_context=None):
     rid = request.get("id", "?")
     method = str(request.get("method", "?")).upper()
     path = str(request.get("path", "?"))
     try:
-        result = await _forward(target, insecure, read_only, request)
+        result = await _forward(target, insecure, read_only, request, tls_context=tls_context)
     except (TimeoutError, httpx.TimeoutException) as exc:
         logger.warning(
             "v1 %s %s (id=%s) timed out: %s", method, path, rid, exc or "deadline exceeded"
@@ -82,7 +82,7 @@ async def _respond(ws, target, insecure, read_only, request):
         pass
 
 
-async def _forward(target, insecure, read_only, request):
+async def _forward(target, insecure, read_only, request, *, tls_context=None):
     method = request["method"].upper()
     path = request["path"]
     validate_request(method, path, read_only)
@@ -99,7 +99,7 @@ async def _forward(target, insecure, read_only, request):
     async with (
         asyncio.timeout(timeout),
         httpx.AsyncClient(
-            timeout=timeout, trust_env=False, follow_redirects=False, verify=not insecure
+            timeout=timeout, trust_env=False, follow_redirects=False, verify=tls_context if tls_context is not None else not insecure
         ) as client,
         client.stream(method, url, headers=headers, content=content) as response,
     ):
