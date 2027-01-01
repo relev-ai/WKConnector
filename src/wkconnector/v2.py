@@ -22,13 +22,13 @@ from wkconnector.common import (
 logger = logging.getLogger("wkconnector")
 
 
-async def serve(ws, target, insecure: bool, read_only: bool) -> None:
+async def serve(ws, target, insecure: bool, read_only: bool, *, tls_context=None) -> None:
     """Run the v2 dispatch loop. Assumes `ready` was already consumed and validated."""
     jobs = {}
 
     async def run(req, inbox):
         try:
-            await _serve_one(ws, target, insecure, read_only, req, inbox)
+            await _serve_one(ws, target, insecure, read_only, req, inbox, tls_context=tls_context)
         except asyncio.CancelledError:
             pass
         finally:
@@ -104,7 +104,7 @@ async def _receive_upload(ws, rid: str, inbox, file) -> int:
         seq += 1
 
 
-async def _serve_one(ws, target, insecure, read_only, req, inbox):
+async def _serve_one(ws, target, insecure, read_only, req, inbox, *, tls_context=None):
     rid = req.get("id", "?")
     method = str(req.get("method", "?")).upper()
     path = str(req.get("path", "?"))
@@ -118,7 +118,7 @@ async def _serve_one(ws, target, insecure, read_only, req, inbox):
         timeout = min(float(req.get("timeout", 120.0)), 3600.0)
 
         async with asyncio.timeout(timeout), httpx.AsyncClient(
-            timeout=timeout, trust_env=False, follow_redirects=False, verify=not insecure
+            timeout=timeout, trust_env=False, follow_redirects=False, verify=tls_context if tls_context is not None else not insecure
         ) as client:
             with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as upload:
                 size = await _receive_upload(ws, rid, inbox, upload)
