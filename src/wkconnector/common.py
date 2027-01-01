@@ -35,9 +35,16 @@ class DirectConnect(ws_connect):
         return exc
 
 
-def ssl_context(insecure: bool) -> ssl.SSLContext:
-    """Return an SSLContext for wss:// connections. Never returns None."""
-    ctx = ssl.create_default_context()
+def ssl_context(insecure: bool, ca_bundle: str | None = None) -> ssl.SSLContext:
+    """Return a TLS context, optionally trusting roots from a PEM bundle."""
+    if insecure and ca_bundle is not None:
+        raise ValueError("--insecure and --ca-bundle are mutually exclusive")
+    try:
+        ctx = ssl.create_default_context(cafile=ca_bundle)
+    except (OSError, ValueError) as exc:
+        if ca_bundle is None:
+            raise
+        raise ValueError("Unable to load CA bundle (expected a readable PEM file)") from exc
     if insecure:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
