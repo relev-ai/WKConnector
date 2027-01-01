@@ -45,6 +45,10 @@ def main():
         ),
     )
     parser.add_argument(
+        "--ca-bundle",
+        help="Path to a trusted PEM CA bundle for both TLS connections. Env: WK_CA_BUNDLE.",
+    )
+    parser.add_argument(
         "--read-only",
         action="store_true",
         help="Only relay GET and HEAD requests. Env: WK_READ_ONLY=1.",
@@ -68,6 +72,7 @@ def main():
     target = _env_or(args.target, "WK_TARGET")
     insecure = args.insecure or _truthy(os.environ.get("WK_INSECURE"))
     read_only = args.read_only or _truthy(os.environ.get("WK_READ_ONLY"))
+    ca_bundle = _env_or(args.ca_bundle, "WK_CA_BUNDLE") or None
 
     missing = []
     if not url:
@@ -86,6 +91,7 @@ def main():
             target_url=target,
             insecure=insecure,
             read_only=read_only,
+            ca_bundle=ca_bundle,
         )
     except ValueError as exc:
         parser.error(str(exc))
